@@ -1,0 +1,53 @@
+name: Gemini PR review
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+concurrency:
+  group: gemini-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pull-requests: write
+  statuses: write
+
+jobs:
+  review:
+    # The required check is the commit status published by the reviewer.
+    name: Run Gemini PR reviewer
+    if: contains(fromJSON(vars.GEMINI_TRUSTED_BASES || '["main"]'), github.event.pull_request.base.ref)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: gemini-review
+    steps:
+      - name: Verify trusted target branch
+        shell: python
+        env:
+          REVIEW_TARGET_BRANCH: ${{ github.event.pull_request.base.ref }}
+          REVIEW_TRUSTED_BRANCHES: ${{ vars.GEMINI_TRUSTED_BASES || '["main"]' }}
+        run: |
+          import json
+          import os
+
+          branches = json.loads(os.environ["REVIEW_TRUSTED_BRANCHES"])
+          if not isinstance(branches, list) or os.environ["REVIEW_TARGET_BRANCH"] not in branches:
+              raise SystemExit("The PR target is not a trusted review branch.")
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Review merge preview and update PR comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.1-flash-lite' }}
+          REVIEW_MAX_FILES: ${{ vars.REVIEW_MAX_FILES }}
+          REVIEW_MAX_REQUESTS: ${{ vars.REVIEW_MAX_REQUESTS }}
+          REVIEW_INPUT_CHARS: ${{ vars.REVIEW_INPUT_CHARS }}
+          REVIEW_OUTPUT_TOKENS: ${{ vars.REVIEW_OUTPUT_TOKENS }}
+          REVIEW_TIMEOUT: ${{ vars.REVIEW_TIMEOUT }}
+        run: python3 -I .github/scripts/gemini_review.py

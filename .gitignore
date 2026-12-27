@@ -1,0 +1,17 @@
+node_modules/
+dist/
+*.tsbuildinfo
+__pycache__/
+.env
+.env.*
+!.env.example
+*.local
+.eslintcache
+.vite/
+.pytest_cache/
+credentials.json
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
